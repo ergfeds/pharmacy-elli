@@ -112,15 +112,19 @@ function ProductHero({ product, navy, accent }: { product: any; navy: string; ac
   const overlay = (product.heroOverlayOpacity ?? 20) / 100;
   const headline = product.heroHeadline || product.name;
   const formSummary = productFormSummary(product);
-  const formLabels = Array.from(
-    new Set((product.dosages ?? []).map((d: any) => dosageFormLabel(d.form)).filter(Boolean)),
+  const formLabels: string[] = Array.from(
+    new Set(
+      (product.dosages ?? [])
+        .map((d: any) => dosageFormLabel(d.form))
+        .filter((s: unknown): s is string => typeof s === "string" && s.length > 0),
+    ),
   );
   const fallbackByType =
     product.type === "injectable"
       ? WEB_IMAGES.injectableHero
       : product.type === "tablet" || product.type === "capsule" || product.type === "oral_solution"
         ? WEB_IMAGES.oralHero
-        : WEB_IMAGES.productDisplay;
+        : WEB_IMAGES.medicationShelf;
   const heroImage =
     (product.heroBackgroundImage && product.heroBackgroundImage.trim()) || fallbackByType;
   const usingFallback = !product.heroBackgroundImage;

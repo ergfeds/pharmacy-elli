@@ -7,5 +7,7 @@ dist-ssr
 .vscode
 .idea
 *.log
+tsconfig.tsbuildinfo
+.vercel
 
 .vercel

@@ -293,31 +293,35 @@ export default function AdminOrderDetail() {
                 )
               }
             >
-              <dl className="grid gap-3 sm:grid-cols-2 text-sm">
-                <Field label="Primary condition">{o.medical.condition || "—"}</Field>
-                <Field label="Duration">{o.medical.conditionDuration || "—"}</Field>
-                <Field label="Used this medication before?">
-                  {o.medical.usedBefore === undefined
-                    ? "—"
-                    : o.medical.usedBefore
-                      ? "Yes"
-                      : "No"}
-                </Field>
-                <Field label="Pregnancy status">
-                  {o.medical.pregnancyStatus || "—"}
-                </Field>
-                <Field label="Allergies" span>
-                  {o.medical.allergies || "—"}
-                </Field>
-                <Field label="Current medications" span>
-                  {o.medical.currentMedications || "—"}
-                </Field>
-                <Field label="Existing conditions" span>
-                  {(o.medical.existingConditions ?? []).length > 0
-                    ? (o.medical.existingConditions ?? []).join(", ")
-                    : "—"}
-                </Field>
-              </dl>
+              {/* Hide the no-prescription clinical Q&A on the Rx path —
+                  those fields are never asked when a prescription is on file. */}
+              {!o.hasPrescription && (
+                <dl className="grid gap-3 sm:grid-cols-2 text-sm">
+                  <Field label="Primary condition">{o.medical.condition || "—"}</Field>
+                  <Field label="Duration">{o.medical.conditionDuration || "—"}</Field>
+                  <Field label="Used this medication before?">
+                    {o.medical.usedBefore === undefined
+                      ? "—"
+                      : o.medical.usedBefore
+                        ? "Yes"
+                        : "No"}
+                  </Field>
+                  <Field label="Pregnancy status">
+                    {o.medical.pregnancyStatus || "—"}
+                  </Field>
+                  <Field label="Allergies" span>
+                    {o.medical.allergies || "—"}
+                  </Field>
+                  <Field label="Current medications" span>
+                    {o.medical.currentMedications || "—"}
+                  </Field>
+                  <Field label="Existing conditions" span>
+                    {(o.medical.existingConditions ?? []).length > 0
+                      ? (o.medical.existingConditions ?? []).join(", ")
+                      : "—"}
+                  </Field>
+                </dl>
+              )}
 
               {(o.medical.currentWeight ||
                 o.medical.targetWeight ||

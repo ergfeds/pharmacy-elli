@@ -131,7 +131,11 @@ export default function CheckoutPage() {
         prescriptionMime: c.prescriptionMime,
         prescriptionDoctor: c.prescriptionDoctor,
         prescriptionDate: c.prescriptionDate,
-        medical: c.hasPrescription ? undefined : { ...c.medical, flagged },
+        // Always send the medical block — it carries the weight-management
+        // questionnaire (current weight, goal, etc.) which the pharmacist
+        // needs even on the prescription-upload path. The auto-flag only
+        // applies when the customer chose the no-prescription path.
+        medical: { ...c.medical, flagged: !c.hasPrescription && flagged },
         confirmedInfoAccurate: c.confirmedInfoAccurate,
         confirmedRisks: c.confirmedRisks,
         confirmedCompliance: c.confirmedCompliance,
@@ -244,12 +248,14 @@ function canContinue(step: number, c: CheckoutState, _product: any): boolean {
   // order will be flagged for pharmacist review.
   if (step === 2) return c.hasPrescription !== null;
   if (step === 3) {
-    if (c.hasPrescription) return !!c.prescriptionUrl;
+    // Weight-loss data is required on every path so the pharmacist always
+    // sees current weight / goal weight on the order.
+    const hasWeightInfo = !!(c.medical?.currentWeight && c.medical?.targetWeight);
+    if (c.hasPrescription) return !!c.prescriptionUrl && hasWeightInfo;
     return !!(
       c.medical?.condition &&
       c.medical?.conditionDuration &&
-      c.medical?.currentWeight &&
-      c.medical?.targetWeight
+      hasWeightInfo
     );
   }
   if (step === 4) return c.confirmedInfoAccurate && c.confirmedRisks;
@@ -508,6 +514,92 @@ function Stage3Upload() {
           <input type="date" className="input" value={c.prescriptionDate ?? ""} onChange={(e) => c.set({ prescriptionDate: e.target.value })} />
         </Field>
       </div>
+
+      <WeightLossSection />
+    </div>
+  );
+}
+
+/**
+ * Weight-management questionnaire shown on every Stage-3 path (both the
+ * prescription-upload and the no-prescription medical paths). The pharmacist
+ * needs current weight / goal weight / context regardless of whether the
+ * customer brought their own Rx, so this section is universal.
+ */
+function WeightLossSection() {
+  const c = useCheckout();
+  const m = c.medical ?? {};
+  return (
+    <div className="mt-10 rounded-3xl border border-ink-100 bg-ink-50/40 p-6">
+      <div className="flex items-center gap-2">
+        <span className="chip-red">Weight management</span>
+        <span className="text-xs text-ink-500">
+          Helps your pharmacist tailor dosage and goals.
+        </span>
+      </div>
+      <div className="mt-5 grid gap-5 md:grid-cols-2">
+        <Field label="Current weight" required>
+          <input
+            className="input"
+            value={m.currentWeight ?? ""}
+            onChange={(e) => c.setMedical({ currentWeight: e.target.value })}
+            placeholder="e.g. 210 lb or 95 kg"
+          />
+        </Field>
+        <Field label="Target / goal weight" required>
+          <input
+            className="input"
+            value={m.targetWeight ?? ""}
+            onChange={(e) => c.setMedical({ targetWeight: e.target.value })}
+            placeholder="e.g. 175 lb or 80 kg"
+          />
+        </Field>
+        <Field label="Height">
+          <input
+            className="input"
+            value={m.heightCmOrFt ?? ""}
+            onChange={(e) => c.setMedical({ heightCmOrFt: e.target.value })}
+            placeholder="e.g. 5'10&quot; or 178 cm"
+          />
+        </Field>
+        <Field label="How often do you exercise?">
+          <select
+            className="input"
+            value={m.exerciseFrequency ?? ""}
+            onChange={(e) => c.setMedical({ exerciseFrequency: e.target.value })}
+          >
+            <option value="">Select…</option>
+            <option>Rarely / never</option>
+            <option>1–2 times per week</option>
+            <option>3–4 times per week</option>
+            <option>5+ times per week</option>
+          </select>
+        </Field>
+        <Field label="Previous weight-loss attempts">
+          <textarea
+            className="input min-h-20"
+            value={m.previousWeightLossAttempts ?? ""}
+            onChange={(e) => c.setMedical({ previousWeightLossAttempts: e.target.value })}
+            placeholder="Diets, programs, surgeries, other GLP-1s…"
+          />
+        </Field>
+        <Field label="Dietary restrictions">
+          <textarea
+            className="input min-h-20"
+            value={m.dietaryRestrictions ?? ""}
+            onChange={(e) => c.setMedical({ dietaryRestrictions: e.target.value })}
+            placeholder="Vegetarian, gluten-free, allergies, etc."
+          />
+        </Field>
+      </div>
+      <Field label="Your goals (optional)">
+        <textarea
+          className="input min-h-24"
+          value={m.weightGoalNotes ?? ""}
+          onChange={(e) => c.setMedical({ weightGoalNotes: e.target.value })}
+          placeholder="Any specific goals, milestones, or context for your pharmacist…"
+        />
+      </Field>
     </div>
   );
 }
@@ -597,78 +689,7 @@ function Stage3Medical({ product }: { product: any }) {
         </Field>
       </div>
 
-      {/* Weight-loss specific section */}
-      <div className="mt-10 rounded-3xl border border-ink-100 bg-ink-50/40 p-6">
-        <div className="flex items-center gap-2">
-          <span className="chip-red">Weight management</span>
-          <span className="text-xs text-ink-500">
-            Helps your pharmacist tailor dosage and goals.
-          </span>
-        </div>
-        <div className="mt-5 grid gap-5 md:grid-cols-2">
-          <Field label="Current weight" required>
-            <input
-              className="input"
-              value={m.currentWeight ?? ""}
-              onChange={(e) => c.setMedical({ currentWeight: e.target.value })}
-              placeholder="e.g. 210 lb or 95 kg"
-            />
-          </Field>
-          <Field label="Target / goal weight" required>
-            <input
-              className="input"
-              value={m.targetWeight ?? ""}
-              onChange={(e) => c.setMedical({ targetWeight: e.target.value })}
-              placeholder="e.g. 175 lb or 80 kg"
-            />
-          </Field>
-          <Field label="Height">
-            <input
-              className="input"
-              value={m.heightCmOrFt ?? ""}
-              onChange={(e) => c.setMedical({ heightCmOrFt: e.target.value })}
-              placeholder="e.g. 5'10&quot; or 178 cm"
-            />
-          </Field>
-          <Field label="How often do you exercise?">
-            <select
-              className="input"
-              value={m.exerciseFrequency ?? ""}
-              onChange={(e) => c.setMedical({ exerciseFrequency: e.target.value })}
-            >
-              <option value="">Select…</option>
-              <option>Rarely / never</option>
-              <option>1–2 times per week</option>
-              <option>3–4 times per week</option>
-              <option>5+ times per week</option>
-            </select>
-          </Field>
-          <Field label="Previous weight-loss attempts">
-            <textarea
-              className="input min-h-20"
-              value={m.previousWeightLossAttempts ?? ""}
-              onChange={(e) => c.setMedical({ previousWeightLossAttempts: e.target.value })}
-              placeholder="Diets, programs, surgeries, other GLP-1s…"
-            />
-          </Field>
-          <Field label="Dietary restrictions">
-            <textarea
-              className="input min-h-20"
-              value={m.dietaryRestrictions ?? ""}
-              onChange={(e) => c.setMedical({ dietaryRestrictions: e.target.value })}
-              placeholder="Vegetarian, gluten-free, allergies, etc."
-            />
-          </Field>
-        </div>
-        <Field label="Your goals (optional)">
-          <textarea
-            className="input min-h-24"
-            value={m.weightGoalNotes ?? ""}
-            onChange={(e) => c.setMedical({ weightGoalNotes: e.target.value })}
-            placeholder="Any specific goals, milestones, or context for your pharmacist…"
-          />
-        </Field>
-      </div>
+      <WeightLossSection />
 
       {flagged && (
         <div className="mt-6 rounded-2xl border border-brand-coral/40 bg-brand-coral/10 p-4 flex gap-3">

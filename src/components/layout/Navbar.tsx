@@ -7,6 +7,7 @@ import { api } from "../../../convex/_generated/api";
 import { LillyMark, BrandWordmark } from "@/components/brand/LillyMark";
 import { cn } from "@/lib/utils";
 import { useUser } from "@/stores/user";
+import { useNavDrawer } from "@/stores/navDrawer";
 
 type NavbarProps = {
   accent?: string;
@@ -21,7 +22,8 @@ export default function Navbar({
   productGeneric,
   transparent = false,
 }: NavbarProps) {
-  const [open, setOpen] = useState(false);
+  const open = useNavDrawer((s) => s.open);
+  const setOpen = useNavDrawer((s) => s.setOpen);
   const [userMenu, setUserMenu] = useState(false);
   const navigate = useNavigate();
   const { user, signOut } = useUser();

@@ -7,10 +7,17 @@ import PageSections from "@/components/content/PageSections";
 import { dosageFormLabel, productFormSummary } from "@/lib/catalog";
 import { WEB_IMAGES } from "@/lib/webImages";
 import SEO from "@/components/seo/SEO";
+import { useNavDrawer } from "@/stores/navDrawer";
+
+// Hrefs that should open the navbar drawer (live product menu) instead of
+// scrolling to an anchor or navigating away. The CMS-default "Shop
+// medications" CTA uses `#medications`, so we treat it as a drawer trigger.
+const DRAWER_HREFS = new Set(["#medications", "#shop", "#menu", "#nav", "#drawer"]);
 
 export default function HomePage() {
   const products = useQuery(api.products.list, { activeOnly: true });
   const page = useQuery(api.pages.getByKey, { key: "home" });
+  const openDrawer = useNavDrawer((s) => s.setOpen);
 
   // Build a keyword string that includes every active product name + generic
   // so the homepage ranks for "buy zepbound", "tirzepatide online", etc.
@@ -136,35 +143,42 @@ export default function HomePage() {
             <motion.div variants={fadeUp} className="mt-8 flex flex-wrap gap-3">
               {ctas.map((c, i) => {
                 const common = "inline-flex items-center gap-2 px-5 py-3 rounded-full text-sm font-medium transition-all";
-                if (c.style === "accent") {
-                  return (
-                    <Link
-                      key={i}
-                      to={c.href}
-                      className={common}
-                      style={{ backgroundColor: accent, color: navy }}
-                    >
+                const styleClasses =
+                  c.style === "secondary"
+                    ? `${common} border border-white/60 text-white hover:bg-white/10`
+                    : c.style === "ghost"
+                      ? `${common} text-white hover:bg-white/10`
+                      : c.style === "accent"
+                        ? common
+                        : `${common} bg-white text-ink-900 hover:-translate-y-0.5`;
+                const inlineStyle =
+                  c.style === "accent" ? { backgroundColor: accent, color: navy } : undefined;
+                const content =
+                  c.style === "accent" ? (
+                    <>
                       {c.label} <ArrowRight size={16} />
-                    </Link>
+                    </>
+                  ) : (
+                    c.label
                   );
-                }
-                if (c.style === "secondary") {
+
+                // Open the navbar drawer (live product menu) for "shop" CTAs.
+                if (DRAWER_HREFS.has(c.href)) {
                   return (
-                    <Link key={i} to={c.href} className={`${common} border border-white/60 text-white hover:bg-white/10`}>
-                      {c.label}
-                    </Link>
-                  );
-                }
-                if (c.style === "ghost") {
-                  return (
-                    <Link key={i} to={c.href} className={`${common} text-white hover:bg-white/10`}>
-                      {c.label}
-                    </Link>
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => openDrawer(true)}
+                      className={styleClasses}
+                      style={inlineStyle}
+                    >
+                      {content}
+                    </button>
                   );
                 }
                 return (
-                  <Link key={i} to={c.href} className={`${common} bg-white text-ink-900 hover:-translate-y-0.5`}>
-                    {c.label}
+                  <Link key={i} to={c.href} className={styleClasses} style={inlineStyle}>
+                    {content}
                   </Link>
                 );
               })}

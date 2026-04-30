@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { KeyRound, Save } from "lucide-react";
+import { KeyRound, Save, MessageCircle, Code2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
 
@@ -8,6 +8,7 @@ export default function AdminSettings() {
   const site = useQuery(api.settings.get, { key: "site" });
   const smtp = useQuery(api.settings.get, { key: "smtp" });
   const payment = useQuery(api.settings.get, { key: "payment_instructions" });
+  const scripts = useQuery(api.settings.get, { key: "site_scripts" });
   const adminStatus = useQuery(api.admin.status, {});
   const set = useMutation(api.settings.set);
   const setAdminPassword = useMutation(api.admin.setPassword);
@@ -16,6 +17,9 @@ export default function AdminSettings() {
   const [supportPhone, setSupportPhone] = useState("");
   const [smtpForm, setSmtpForm] = useState({ host: "", port: 587, user: "", pass: "", from: "" });
   const [paymentText, setPaymentText] = useState("");
+  const [headHtml, setHeadHtml] = useState("");
+  const [bodyHtml, setBodyHtml] = useState("");
+  const [savingScripts, setSavingScripts] = useState(false);
 
   const [pwForm, setPwForm] = useState({ current: "", next: "", confirm: "" });
   const [pwBusy, setPwBusy] = useState(false);
@@ -50,6 +54,27 @@ export default function AdminSettings() {
   }, [site]);
   useEffect(() => { if (smtp) setSmtpForm({ host: smtp.host ?? "", port: smtp.port ?? 587, user: smtp.user ?? "", pass: smtp.pass ?? "", from: smtp.from ?? "" }); }, [smtp]);
   useEffect(() => { if (payment) setPaymentText(payment.text ?? ""); }, [payment]);
+  useEffect(() => {
+    if (scripts) {
+      setHeadHtml((scripts as any).headHtml ?? "");
+      setBodyHtml((scripts as any).bodyHtml ?? "");
+    }
+  }, [scripts]);
+
+  async function saveScripts() {
+    setSavingScripts(true);
+    try {
+      await set({
+        key: "site_scripts",
+        value: { headHtml: headHtml.trim(), bodyHtml: bodyHtml.trim() },
+      });
+      toast.success("Live chat / scripts saved. Reload customer pages to verify.");
+    } catch (err: any) {
+      toast.error(err?.message ?? "Could not save snippets.");
+    } finally {
+      setSavingScripts(false);
+    }
+  }
 
   async function saveAll() {
     await Promise.all([
@@ -139,6 +164,68 @@ export default function AdminSettings() {
         </form>
 
         <div className="card p-6 md:col-span-2">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-2">
+              <MessageCircle size={16} className="text-brand-redDeep" />
+              <h3 className="!mb-0">Live chat &amp; custom scripts</h3>
+            </div>
+            <button
+              type="button"
+              onClick={saveScripts}
+              disabled={savingScripts}
+              className="btn-primary disabled:opacity-60"
+            >
+              <Save size={14} /> {savingScripts ? "Saving…" : "Save snippets"}
+            </button>
+          </div>
+          <p className="text-sm text-ink-500 mt-2">
+            Paste the install snippet from Tawk.to, Crisp, Intercom, Drift, Tidio, LiveChat,
+            HubSpot, Zendesk, or any other widget. HTML and <code className="px-1 rounded bg-ink-100 text-[12px]">&lt;script&gt;</code>{" "}
+            tags are supported. Snippets render on all <strong>customer-facing pages</strong>{" "}
+            (home, products, checkout, account) and are skipped inside the admin panel.
+          </p>
+
+          <details className="mt-3 text-xs text-ink-500">
+            <summary className="cursor-pointer select-none hover:text-ink-900">
+              Where do I get the snippet from my chat provider?
+            </summary>
+            <ul className="mt-2 list-disc pl-5 space-y-1">
+              <li><strong>Tawk.to</strong>: Admin → Channels → Chat Widget → copy "Widget Code".</li>
+              <li><strong>Crisp</strong>: Settings → Website Settings → "Set up Crisp".</li>
+              <li><strong>Intercom</strong>: Settings → Installation → "Web" → copy snippet.</li>
+              <li><strong>Drift</strong>: Settings → App Settings → Install → "JavaScript snippet".</li>
+              <li><strong>Tidio</strong>: Settings → Installation → "Manual installation".</li>
+            </ul>
+          </details>
+
+          <div className="mt-4 grid gap-4">
+            <Field label={<span className="inline-flex items-center gap-1.5"><Code2 size={12} /> Head snippet (loaded inside &lt;head&gt;)</span>}>
+              <textarea
+                className="input font-mono text-xs min-h-32"
+                spellCheck={false}
+                value={headHtml}
+                onChange={(e) => setHeadHtml(e.target.value)}
+                placeholder={`<!-- Example: Tawk.to live chat -->\n<script>\n  var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();\n  (function(){\n    var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0];\n    s1.async=true;\n    s1.src='https://embed.tawk.to/XXXXXXXXXXXX/default';\n    s1.charset='UTF-8';\n    s1.setAttribute('crossorigin','*');\n    s0.parentNode.insertBefore(s1,s0);\n  })();\n</script>`}
+              />
+            </Field>
+            <Field label={<span className="inline-flex items-center gap-1.5"><Code2 size={12} /> Body snippet (loaded at end of &lt;body&gt;)</span>}>
+              <textarea
+                className="input font-mono text-xs min-h-32"
+                spellCheck={false}
+                value={bodyHtml}
+                onChange={(e) => setBodyHtml(e.target.value)}
+                placeholder={`<!-- Example: Crisp chat (body) -->\n<script type="text/javascript">\n  window.$crisp=[];window.CRISP_WEBSITE_ID="YOUR-CRISP-ID";\n  (function(){var d=document;var s=d.createElement("script");\n   s.src="https://client.crisp.chat/l.js";s.async=1;\n   d.getElementsByTagName("head")[0].appendChild(s);})();\n</script>`}
+              />
+            </Field>
+          </div>
+
+          <p className="mt-4 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+            Heads-up: snippets you paste here run with full JavaScript privileges on every
+            customer page. Only paste code from providers you trust.
+          </p>
+        </div>
+
+        <div className="card p-6 md:col-span-2">
           <h3>SMTP (email notifications)</h3>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <Field label="Host"><input className="input" value={smtpForm.host} onChange={(e) => setSmtpForm((s) => ({ ...s, host: e.target.value }))} /></Field>
@@ -153,6 +240,6 @@ export default function AdminSettings() {
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return <label className="block"><span className="label">{label}</span>{children}</label>;
 }

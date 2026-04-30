@@ -14,6 +14,7 @@ import {
   productFormSummary,
 } from "@/lib/catalog";
 import { WEB_IMAGES } from "@/lib/webImages";
+import SEO from "@/components/seo/SEO";
 
 export default function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -41,8 +42,52 @@ export default function ProductPage() {
   const navy = product.heroBgColor ?? "#4A1620";
   const hasSafetyBar = !!(product.safetySummaryBody || product.indicationBody);
 
+  // Per-product SEO keywords. Combined with the global weight-loss bank in
+  // <SEO />, this produces a strong "buy <brand> online" topical signal.
+  const productKeywords: string[] = [
+    product.name,
+    `${product.name} ${product.generic ?? ""}`.trim(),
+    `buy ${product.name} online`,
+    `${product.name} price`,
+    `${product.name} cost`,
+    `${product.name} dosage`,
+    `${product.name} side effects`,
+    `${product.name} reviews`,
+    `${product.name} subscription`,
+    `${product.name} prescription`,
+    `${product.name} vs Ozempic`,
+    `${product.name} vs Wegovy`,
+    `${product.name} weight loss`,
+    `order ${product.name}`,
+    `where to buy ${product.name}`,
+    product.generic ?? "",
+    product.generic ? `${product.generic} weight loss` : "",
+    product.generic ? `${product.generic} injection` : "",
+    product.generic ? `compounded ${product.generic}` : "",
+    productTypeLabel(product.type),
+    `${productTypeLabel(product.type)} weight loss`,
+    ...(product.dosages ?? []).map((d: any) => `${product.name} ${d.label}`),
+    ...(product.indications ?? []),
+  ].filter(Boolean) as string[];
+
+  const seoTitle =
+    product.metaTitle ||
+    `${product.name}${product.generic ? ` (${product.generic})` : ""} — ${productTypeLabel(product.type)} for weight loss`;
+  const seoDescription =
+    product.metaDescription ||
+    product.shortTagline ||
+    product.description?.slice(0, 200);
+
   return (
     <div className="relative bg-[#EFEEF7]">
+      <SEO
+        title={seoTitle}
+        description={seoDescription}
+        keywords={productKeywords}
+        image={product.heroBackgroundImage || product.heroImage}
+        canonicalPath={`/medication/${product.slug}`}
+        type="product"
+      />
       {/* Navbar rendered universally by SiteLayout */}
       {/* HERO */}
       <ProductHero product={product as any} navy={navy} accent={accent} />

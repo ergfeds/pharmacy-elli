@@ -6,10 +6,22 @@ import { api } from "../../convex/_generated/api";
 import PageSections from "@/components/content/PageSections";
 import { dosageFormLabel, productFormSummary } from "@/lib/catalog";
 import { WEB_IMAGES } from "@/lib/webImages";
+import SEO from "@/components/seo/SEO";
 
 export default function HomePage() {
   const products = useQuery(api.products.list, { activeOnly: true });
   const page = useQuery(api.pages.getByKey, { key: "home" });
+
+  // Build a keyword string that includes every active product name + generic
+  // so the homepage ranks for "buy zepbound", "tirzepatide online", etc.
+  const productKeywords = (products ?? []).flatMap((p: any) => [
+    p.name,
+    `buy ${p.name} online`,
+    `${p.name} price`,
+    `${p.name} subscription`,
+    p.generic,
+    p.generic ? `${p.generic} weight loss` : undefined,
+  ]).filter(Boolean) as string[];
 
   // Fallback values so the hero renders before (or without) CMS data.
   const navy = page?.heroBgColor ?? "#4A1620";
@@ -32,6 +44,15 @@ export default function HomePage() {
 
   return (
     <div className="flex-1">
+      <SEO
+        title={page?.metaTitle || "Weight loss medications, pharmacist-reviewed"}
+        description={
+          page?.metaDescription ||
+          "Buy Eli Lilly weight-loss medications online. Zepbound (tirzepatide), Mounjaro, and other GLP-1 therapies — pharmacist-reviewed orders, prescription support, and discreet delivery."
+        }
+        keywords={productKeywords}
+        canonicalPath="/"
+      />
       {/* HERO */}
       <section
         className="relative overflow-hidden text-white min-h-[88vh] flex flex-col"

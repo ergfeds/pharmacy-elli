@@ -3,6 +3,7 @@ import { AnimatePresence } from "framer-motion";
 import { useLocation } from "react-router-dom";
 import SiteLayout from "@/components/layout/SiteLayout";
 import ScrollToTop from "@/components/layout/ScrollToTop";
+import ScriptInjector from "@/components/layout/ScriptInjector";
 import AdminLayout from "@/components/admin/AdminLayout";
 import HomePage from "@/pages/HomePage";
 import ProductPage from "@/pages/ProductPage";
@@ -34,6 +35,7 @@ export default function App() {
   return (
     <AnimatePresence mode="wait">
       <ScrollToTop />
+      <ScriptInjector />
       <Routes location={location} key={location.pathname}>
         <Route element={<SiteLayout />}>
           <Route path="/" element={<HomePage />} />

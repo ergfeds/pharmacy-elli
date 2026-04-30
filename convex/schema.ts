@@ -103,8 +103,24 @@ export default defineSchema({
     sortOrder: v.number(),
   }).index("by_product", ["productId"]),
 
+  /**
+   * End-customers who can sign in to view their order history.
+   * Password stored as { salt, hash } using SHA-256. Email is the unique key.
+   */
+  users: defineTable({
+    email: v.string(),
+    passwordSalt: v.string(),
+    passwordHash: v.string(),
+    fullName: v.string(),
+    phone: v.optional(v.string()),
+    dob: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_email", ["email"]),
+
   orders: defineTable({
     orderNumber: v.string(),       // e.g. "PEL-000123"
+    userId: v.optional(v.id("users")), // attached if customer was signed in
     productId: v.id("products"),
     dosageId: v.id("dosages"),
     purchaseType: v.union(v.literal("one_time"), v.literal("subscription")),
@@ -118,6 +134,8 @@ export default defineSchema({
     // Prescription path
     hasPrescription: v.boolean(),
     prescriptionUrl: v.optional(v.string()),
+    prescriptionFileName: v.optional(v.string()),
+    prescriptionMime: v.optional(v.string()),
     prescriptionDoctor: v.optional(v.string()),
     prescriptionDate: v.optional(v.string()),
 
@@ -131,6 +149,14 @@ export default defineSchema({
       allergies: v.optional(v.string()),
       pregnancyStatus: v.optional(v.string()),
       flagged: v.optional(v.boolean()),
+      // Weight-loss specific (used for GLP-1s, Zepbound, Tirzepatide etc.)
+      currentWeight: v.optional(v.string()),     // "210 lb" / "95 kg"
+      targetWeight: v.optional(v.string()),
+      heightCmOrFt: v.optional(v.string()),       // "5'10\"" or "178 cm"
+      weightGoalNotes: v.optional(v.string()),    // free text
+      previousWeightLossAttempts: v.optional(v.string()),
+      exerciseFrequency: v.optional(v.string()),  // "0-1 / week" etc.
+      dietaryRestrictions: v.optional(v.string()),
     })),
 
     // Safety confirmations
@@ -165,7 +191,8 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_status", ["status"])
-    .index("by_orderNumber", ["orderNumber"]),
+    .index("by_orderNumber", ["orderNumber"])
+    .index("by_user", ["userId"]),
 
   settings: defineTable({
     key: v.string(),               // "smtp", "site", "payment_instructions"

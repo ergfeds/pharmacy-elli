@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useMutation, useQuery } from "convex/react";
@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Check, Edit2, FileCheck, FileWarning, Upload, Al
 import { toast } from "sonner";
 import { api } from "../../convex/_generated/api";
 import { useCheckout, type CheckoutState } from "@/stores/checkout";
+import { useUser } from "@/stores/user";
 import { formatPrice, cn } from "@/lib/utils";
 import PageHero from "@/components/layout/PageHero";
 
@@ -58,6 +59,19 @@ export default function CheckoutPage() {
   const product = useQuery(api.products.getBySlug, slug ? { slug } : "skip");
   const createOrder = useMutation(api.orders.create);
   const c = useCheckout();
+  const user = useUser((s) => s.user);
+
+  // Pre-fill contact details from the signed-in customer's profile.
+  useEffect(() => {
+    if (!user) return;
+    const patch: Partial<CheckoutState> = {};
+    if (!c.fullName && user.fullName) patch.fullName = user.fullName;
+    if (!c.phone && user.phone) patch.phone = user.phone;
+    if (!c.dob && user.dob) patch.dob = user.dob;
+    if (!c.email && user.email) patch.email = user.email;
+    if (Object.keys(patch).length) c.set(patch);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
 
   // Progress across 6 conceptual stages (1=basic, 2=product/rx-check, 3=rx-or-med, 4=safety, 5=delivery, 6=review)
   const totalSteps = 6;
@@ -103,6 +117,7 @@ export default function CheckoutPage() {
         (c.medical?.existingConditions ?? []).some((x) => risky.includes(x)) ||
         (!!product.requiresPrescription && !c.hasPrescription);
       const res = await createOrder({
+        userId: user?._id ? (user._id as any) : undefined,
         productId: product._id as any,
         dosageId: selectedDosage._id as any,
         purchaseType: c.purchaseType,
@@ -112,6 +127,8 @@ export default function CheckoutPage() {
         email: c.email || undefined,
         hasPrescription: !!c.hasPrescription,
         prescriptionUrl: c.prescriptionUrl,
+        prescriptionFileName: c.prescriptionFileName,
+        prescriptionMime: c.prescriptionMime,
         prescriptionDoctor: c.prescriptionDoctor,
         prescriptionDate: c.prescriptionDate,
         medical: c.hasPrescription ? undefined : { ...c.medical, flagged },
@@ -228,7 +245,12 @@ function canContinue(step: number, c: CheckoutState, _product: any): boolean {
   if (step === 2) return c.hasPrescription !== null;
   if (step === 3) {
     if (c.hasPrescription) return !!c.prescriptionUrl;
-    return !!(c.medical?.condition && c.medical?.conditionDuration);
+    return !!(
+      c.medical?.condition &&
+      c.medical?.conditionDuration &&
+      c.medical?.currentWeight &&
+      c.medical?.targetWeight
+    );
   }
   if (step === 4) return c.confirmedInfoAccurate && c.confirmedRisks;
   if (step === 5) return !!(c.address && c.city);
@@ -353,34 +375,131 @@ function Stage2Prescription({ product }: { product: any }) {
 
 function Stage3Upload() {
   const c = useCheckout();
-  const onFile = (f?: File | null) => {
+  const generateUploadUrl = useMutation(api.files.generateUploadUrl);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+
+  async function onFile(f?: File | null) {
     if (!f) return;
-    const url = URL.createObjectURL(f);
-    c.set({ prescriptionUrl: url });
-  };
+    if (f.size > 15 * 1024 * 1024) {
+      toast.error("File is too large. Please keep it under 15 MB.");
+      return;
+    }
+    setUploading(true);
+    setProgress(0);
+    try {
+      const uploadUrl = await generateUploadUrl();
+      // Use XHR so we can show real upload progress.
+      const storageId: string = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", uploadUrl, true);
+        xhr.setRequestHeader("Content-Type", f.type || "application/octet-stream");
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) setProgress(Math.round((ev.loaded / ev.total) * 100));
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try {
+              const json = JSON.parse(xhr.responseText);
+              resolve(json.storageId);
+            } catch (e) {
+              reject(new Error("Upload succeeded but response was not JSON."));
+            }
+          } else {
+            reject(new Error(`Upload failed (HTTP ${xhr.status}).`));
+          }
+        };
+        xhr.onerror = () => reject(new Error("Network error during upload."));
+        xhr.send(f);
+      });
+
+      // Resolve a permanent public URL for the stored file. We hit Convex's
+      // HTTP storage endpoint directly so we don't need to plumb a query call
+      // through here. The site URL is exposed via `VITE_CONVEX_SITE_URL`.
+      const siteUrl =
+        (import.meta.env.VITE_CONVEX_SITE_URL as string | undefined) ??
+        ((import.meta.env.VITE_CONVEX_URL as string | undefined)?.replace(
+          ".convex.cloud",
+          ".convex.site",
+        ));
+      const fileUrl = siteUrl
+        ? `${siteUrl}/api/storage/${storageId}`
+        : storageId; // fallback — admin can still resolve via Convex dashboard
+
+      c.set({
+        prescriptionUrl: fileUrl,
+        prescriptionFileName: f.name,
+        prescriptionMime: f.type || undefined,
+      });
+      toast.success("Prescription uploaded.");
+    } catch (err: any) {
+      toast.error(err?.message ?? "Upload failed");
+    } finally {
+      setUploading(false);
+      setProgress(0);
+    }
+  }
+
   return (
     <div>
       <h2 className="font-display">Upload prescription.</h2>
       <p className="mt-2 text-ink-500">Image or PDF. Visible name, dosage, and date.</p>
-      <label className="mt-8 block rounded-3xl border-2 border-dashed border-ink-200 p-10 text-center cursor-pointer hover:border-ink-900 transition">
-        <Upload className="mx-auto text-ink-400" />
-        <div className="mt-3 font-medium text-ink-900">Click to upload, or drag & drop</div>
-        <div className="text-xs text-ink-500 mt-1">PNG, JPG, PDF up to 10MB</div>
-        <input
-          type="file"
-          accept="image/*,application/pdf"
-          className="hidden"
-          onChange={(e) => onFile(e.target.files?.[0])}
-        />
-      </label>
+
+      {!c.prescriptionUrl && (
+        <label className="mt-8 block rounded-3xl border-2 border-dashed border-ink-200 p-10 text-center cursor-pointer hover:border-ink-900 transition">
+          <Upload className="mx-auto text-ink-400" />
+          <div className="mt-3 font-medium text-ink-900">
+            {uploading ? `Uploading… ${progress}%` : "Click to upload, or drag & drop"}
+          </div>
+          <div className="text-xs text-ink-500 mt-1">PNG, JPG, PDF up to 15MB</div>
+          {uploading && (
+            <div className="mt-4 mx-auto h-1.5 w-2/3 rounded-full bg-ink-100 overflow-hidden">
+              <div className="h-full bg-brand-redDeep transition-all" style={{ width: `${progress}%` }} />
+            </div>
+          )}
+          <input
+            type="file"
+            accept="image/*,application/pdf"
+            className="hidden"
+            disabled={uploading}
+            onChange={(e) => onFile(e.target.files?.[0])}
+          />
+        </label>
+      )}
+
       {c.prescriptionUrl && (
-        <div className="mt-4 flex items-center gap-2 text-sm text-brand-redDeep">
-          <Check size={16} /> Prescription attached
-          <button onClick={() => c.set({ prescriptionUrl: undefined })} className="ml-3 underline text-ink-500">
+        <div className="mt-4 flex items-center justify-between rounded-2xl border border-ink-200 p-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <FileCheck className="text-brand-redDeep shrink-0" />
+            <div className="min-w-0">
+              <div className="font-medium text-ink-900 truncate">
+                {c.prescriptionFileName || "Prescription file"}
+              </div>
+              <a
+                href={c.prescriptionUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs text-ink-500 hover:underline truncate block"
+              >
+                View uploaded file
+              </a>
+            </div>
+          </div>
+          <button
+            onClick={() =>
+              c.set({
+                prescriptionUrl: undefined,
+                prescriptionFileName: undefined,
+                prescriptionMime: undefined,
+              })
+            }
+            className="text-sm text-ink-500 hover:text-ink-900 underline"
+          >
             Replace
           </button>
         </div>
       )}
+
       <div className="mt-8 grid gap-5 md:grid-cols-2">
         <Field label="Prescribing doctor (optional)">
           <input className="input" value={c.prescriptionDoctor ?? ""} onChange={(e) => c.set({ prescriptionDoctor: e.target.value })} />
@@ -475,6 +594,79 @@ function Stage3Medical({ product }: { product: any }) {
         </Field>
         <Field label="Allergies">
           <textarea className="input min-h-24" value={m.allergies ?? ""} onChange={(e) => c.setMedical({ allergies: e.target.value })} />
+        </Field>
+      </div>
+
+      {/* Weight-loss specific section */}
+      <div className="mt-10 rounded-3xl border border-ink-100 bg-ink-50/40 p-6">
+        <div className="flex items-center gap-2">
+          <span className="chip-red">Weight management</span>
+          <span className="text-xs text-ink-500">
+            Helps your pharmacist tailor dosage and goals.
+          </span>
+        </div>
+        <div className="mt-5 grid gap-5 md:grid-cols-2">
+          <Field label="Current weight" required>
+            <input
+              className="input"
+              value={m.currentWeight ?? ""}
+              onChange={(e) => c.setMedical({ currentWeight: e.target.value })}
+              placeholder="e.g. 210 lb or 95 kg"
+            />
+          </Field>
+          <Field label="Target / goal weight" required>
+            <input
+              className="input"
+              value={m.targetWeight ?? ""}
+              onChange={(e) => c.setMedical({ targetWeight: e.target.value })}
+              placeholder="e.g. 175 lb or 80 kg"
+            />
+          </Field>
+          <Field label="Height">
+            <input
+              className="input"
+              value={m.heightCmOrFt ?? ""}
+              onChange={(e) => c.setMedical({ heightCmOrFt: e.target.value })}
+              placeholder="e.g. 5'10&quot; or 178 cm"
+            />
+          </Field>
+          <Field label="How often do you exercise?">
+            <select
+              className="input"
+              value={m.exerciseFrequency ?? ""}
+              onChange={(e) => c.setMedical({ exerciseFrequency: e.target.value })}
+            >
+              <option value="">Select…</option>
+              <option>Rarely / never</option>
+              <option>1–2 times per week</option>
+              <option>3–4 times per week</option>
+              <option>5+ times per week</option>
+            </select>
+          </Field>
+          <Field label="Previous weight-loss attempts">
+            <textarea
+              className="input min-h-20"
+              value={m.previousWeightLossAttempts ?? ""}
+              onChange={(e) => c.setMedical({ previousWeightLossAttempts: e.target.value })}
+              placeholder="Diets, programs, surgeries, other GLP-1s…"
+            />
+          </Field>
+          <Field label="Dietary restrictions">
+            <textarea
+              className="input min-h-20"
+              value={m.dietaryRestrictions ?? ""}
+              onChange={(e) => c.setMedical({ dietaryRestrictions: e.target.value })}
+              placeholder="Vegetarian, gluten-free, allergies, etc."
+            />
+          </Field>
+        </div>
+        <Field label="Your goals (optional)">
+          <textarea
+            className="input min-h-24"
+            value={m.weightGoalNotes ?? ""}
+            onChange={(e) => c.setMedical({ weightGoalNotes: e.target.value })}
+            placeholder="Any specific goals, milestones, or context for your pharmacist…"
+          />
         </Field>
       </div>
 

@@ -50,6 +50,7 @@ export const getByNumber = query({
 
 export const create = mutation({
   args: {
+    userId: v.optional(v.id("users")),
     productId: v.id("products"),
     dosageId: v.id("dosages"),
     purchaseType: v.union(v.literal("one_time"), v.literal("subscription")),
@@ -59,6 +60,8 @@ export const create = mutation({
     email: v.optional(v.string()),
     hasPrescription: v.boolean(),
     prescriptionUrl: v.optional(v.string()),
+    prescriptionFileName: v.optional(v.string()),
+    prescriptionMime: v.optional(v.string()),
     prescriptionDoctor: v.optional(v.string()),
     prescriptionDate: v.optional(v.string()),
     medical: v.optional(v.object({
@@ -70,6 +73,13 @@ export const create = mutation({
       allergies: v.optional(v.string()),
       pregnancyStatus: v.optional(v.string()),
       flagged: v.optional(v.boolean()),
+      currentWeight: v.optional(v.string()),
+      targetWeight: v.optional(v.string()),
+      heightCmOrFt: v.optional(v.string()),
+      weightGoalNotes: v.optional(v.string()),
+      previousWeightLossAttempts: v.optional(v.string()),
+      exerciseFrequency: v.optional(v.string()),
+      dietaryRestrictions: v.optional(v.string()),
     })),
     confirmedInfoAccurate: v.boolean(),
     confirmedRisks: v.boolean(),

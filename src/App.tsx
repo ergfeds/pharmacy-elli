@@ -9,6 +9,9 @@ import ProductPage from "@/pages/ProductPage";
 import CheckoutPage from "@/pages/CheckoutPage";
 import OrderConfirmationPage from "@/pages/OrderConfirmationPage";
 import NotFoundPage from "@/pages/NotFoundPage";
+import SignInPage from "@/pages/SignInPage";
+import SignUpPage from "@/pages/SignUpPage";
+import AccountPage from "@/pages/AccountPage";
 import AdminLogin from "@/pages/admin/AdminLogin";
 import AdminDashboard from "@/pages/admin/AdminDashboard";
 import AdminProducts from "@/pages/admin/AdminProducts";
@@ -37,6 +40,9 @@ export default function App() {
           <Route path="/medication/:slug" element={<ProductPage />} />
           <Route path="/checkout/:slug" element={<CheckoutPage />} />
           <Route path="/order/:orderNumber" element={<OrderConfirmationPage />} />
+          <Route path="/signin" element={<SignInPage />} />
+          <Route path="/signup" element={<SignUpPage />} />
+          <Route path="/account" element={<AccountPage />} />
         </Route>
 
         <Route path="/admin/login" element={<AdminLogin />} />

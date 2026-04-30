@@ -10,11 +10,13 @@
 
 import type * as admin from "../admin.js";
 import type * as dosages from "../dosages.js";
+import type * as files from "../files.js";
 import type * as orders from "../orders.js";
 import type * as pages from "../pages.js";
 import type * as products from "../products.js";
 import type * as seed from "../seed.js";
 import type * as settings from "../settings.js";
+import type * as users from "../users.js";
 
 import type {
   ApiFromModules,
@@ -25,11 +27,13 @@ import type {
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   dosages: typeof dosages;
+  files: typeof files;
   orders: typeof orders;
   pages: typeof pages;
   products: typeof products;
   seed: typeof seed;
   settings: typeof settings;
+  users: typeof users;
 }>;
 
 /**

@@ -12,6 +12,14 @@ export type CheckoutMedical = {
   allergies?: string;
   pregnancyStatus?: string;
   flagged?: boolean;
+  // Weight-loss specific
+  currentWeight?: string;
+  targetWeight?: string;
+  heightCmOrFt?: string;
+  weightGoalNotes?: string;
+  previousWeightLossAttempts?: string;
+  exerciseFrequency?: string;
+  dietaryRestrictions?: string;
 };
 
 export type CheckoutState = {
@@ -30,6 +38,8 @@ export type CheckoutState = {
 
   hasPrescription: boolean | null; // null = undecided
   prescriptionUrl?: string;
+  prescriptionFileName?: string;
+  prescriptionMime?: string;
   prescriptionDoctor?: string;
   prescriptionDate?: string;
 
@@ -81,6 +91,8 @@ export const useCheckout = create<CheckoutState>()(
         set({
           hasPrescription: null,
           prescriptionUrl: undefined,
+          prescriptionFileName: undefined,
+          prescriptionMime: undefined,
           prescriptionDoctor: undefined,
           prescriptionDate: undefined,
           medical: {},

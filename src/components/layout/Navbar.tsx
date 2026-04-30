@@ -1,9 +1,12 @@
 import { useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Menu, X, Globe, UserRound } from "lucide-react";
+import { Menu, X, Globe, UserRound, LogOut, Package } from "lucide-react";
+import { useQuery } from "convex/react";
+import { api } from "../../../convex/_generated/api";
 import { LillyMark, BrandWordmark } from "@/components/brand/LillyMark";
 import { cn } from "@/lib/utils";
+import { useUser } from "@/stores/user";
 
 type NavbarProps = {
   accent?: string;
@@ -19,11 +22,24 @@ export default function Navbar({
   transparent = false,
 }: NavbarProps) {
   const [open, setOpen] = useState(false);
+  const [userMenu, setUserMenu] = useState(false);
+  const navigate = useNavigate();
+  const { user, signOut } = useUser();
+
+  // Live product menu — same source the homepage shop section reads from.
+  const products = useQuery(api.products.list, { activeOnly: true });
+
+  const firstName = user?.fullName?.split(" ")[0] ?? "";
+
+  function doSignOut() {
+    signOut();
+    setUserMenu(false);
+    navigate("/", { replace: true });
+  }
 
   return (
     <header className={cn("absolute top-0 inset-x-0 z-40", transparent ? "" : "relative")}>
       <div className="container-x pt-4 md:pt-6 flex items-center justify-between gap-4">
-        {/* Dark pill brand lozenge — matches Zepbound screenshots */}
         <Link
           to="/"
           className="group inline-flex items-center gap-3 rounded-full bg-ink-900/95 backdrop-blur px-4 py-2.5 pr-5 shadow-lift text-white
@@ -51,9 +67,57 @@ export default function Navbar({
           <button className="inline-flex items-center gap-2 rounded-full bg-ink-900/95 text-white px-4 py-2.5 hover:bg-ink-800 transition shadow-lift">
             <Globe size={16} /> <span className="text-sm">EN</span>
           </button>
-          <button className="inline-flex items-center gap-2 rounded-full bg-ink-900/95 text-white px-4 py-2.5 hover:bg-ink-800 transition shadow-lift">
-            <UserRound size={16} /> <span className="text-sm">Sign In</span>
-          </button>
+
+          {user ? (
+            <div className="relative">
+              <button
+                onClick={() => setUserMenu((v) => !v)}
+                className="inline-flex items-center gap-2 rounded-full bg-ink-900/95 text-white px-4 py-2.5 hover:bg-ink-800 transition shadow-lift"
+              >
+                <UserRound size={16} /> <span className="text-sm">{firstName || "Account"}</span>
+              </button>
+              <AnimatePresence>
+                {userMenu && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 6 }}
+                    transition={{ duration: 0.18 }}
+                    className="absolute right-0 mt-2 w-56 card p-2 shadow-lift z-50"
+                    onMouseLeave={() => setUserMenu(false)}
+                  >
+                    <Link
+                      to="/account"
+                      onClick={() => setUserMenu(false)}
+                      className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-ink-900 hover:bg-ink-50"
+                    >
+                      <UserRound size={14} /> My account
+                    </Link>
+                    <Link
+                      to="/account"
+                      onClick={() => setUserMenu(false)}
+                      className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-ink-900 hover:bg-ink-50"
+                    >
+                      <Package size={14} /> Orders
+                    </Link>
+                    <button
+                      onClick={doSignOut}
+                      className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-ink-900 hover:bg-ink-50"
+                    >
+                      <LogOut size={14} /> Sign out
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          ) : (
+            <Link
+              to="/signin"
+              className="inline-flex items-center gap-2 rounded-full bg-ink-900/95 text-white px-4 py-2.5 hover:bg-ink-800 transition shadow-lift"
+            >
+              <UserRound size={16} /> <span className="text-sm">Sign In</span>
+            </Link>
+          )}
         </div>
 
         <button
@@ -77,7 +141,7 @@ export default function Navbar({
             <motion.aside
               initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }}
               transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-              className="fixed top-0 right-0 bottom-0 w-full max-w-md bg-ink-900 text-white z-50 p-6 md:p-10 flex flex-col"
+              className="fixed top-0 right-0 bottom-0 w-full max-w-md bg-ink-900 text-white z-50 p-6 md:p-10 flex flex-col overflow-y-auto"
             >
               <div className="flex items-center justify-between">
                 <LillyMark className="h-6 w-auto text-brand-red" />
@@ -89,33 +153,61 @@ export default function Navbar({
                   <X size={18} />
                 </button>
               </div>
-              <nav className="mt-12 flex flex-col gap-1">
-                {[
-                  { to: "/", label: "Home" },
-                  { to: "/medication/zepbound", label: "Zepbound" },
-                  { to: "/medication/tirzepatide", label: "Tirzepatide" },
-                  { to: "/medication/foundayo", label: "Foundayo" },
-                ].map((l, i) => (
-                  <motion.div
-                    key={l.to}
-                    initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.1 + i * 0.05, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    <NavLink
-                      to={l.to}
-                      onClick={() => setOpen(false)}
-                      className={({ isActive }) =>
-                        cn(
-                          "block py-3 font-display text-3xl md:text-4xl border-b border-white/10 transition-colors",
-                          isActive ? "text-brand-red" : "text-white hover:text-brand-red",
-                        )
-                      }
-                    >
-                      {l.label}
-                    </NavLink>
-                  </motion.div>
+
+              <nav className="mt-10 flex flex-col gap-1">
+                <DrawerLink to="/" label="Home" index={0} onClick={() => setOpen(false)} />
+                {(products ?? []).map((p, i) => (
+                  <DrawerLink
+                    key={p._id}
+                    to={`/medication/${p.slug}`}
+                    label={p.name}
+                    index={i + 1}
+                    onClick={() => setOpen(false)}
+                  />
                 ))}
               </nav>
+
+              <div className="mt-8 border-t border-white/10 pt-6">
+                {user ? (
+                  <div className="space-y-2">
+                    <Link
+                      to="/account"
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-3 rounded-2xl bg-white/5 hover:bg-white/10 px-4 py-3 transition"
+                    >
+                      <UserRound size={18} />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium truncate">{user.fullName}</div>
+                        <div className="text-xs text-white/60 truncate">{user.email}</div>
+                      </div>
+                    </Link>
+                    <button
+                      onClick={() => { setOpen(false); doSignOut(); }}
+                      className="w-full flex items-center gap-3 rounded-2xl bg-white/5 hover:bg-white/10 px-4 py-3 transition text-sm"
+                    >
+                      <LogOut size={16} /> Sign out
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link
+                      to="/signin"
+                      onClick={() => setOpen(false)}
+                      className="rounded-2xl bg-white/10 hover:bg-white/20 px-4 py-3 text-center text-sm font-medium transition"
+                    >
+                      Sign in
+                    </Link>
+                    <Link
+                      to="/signup"
+                      onClick={() => setOpen(false)}
+                      className="rounded-2xl bg-brand-red text-ink-900 hover:bg-brand-red/90 px-4 py-3 text-center text-sm font-medium transition"
+                    >
+                      Create account
+                    </Link>
+                  </div>
+                )}
+              </div>
+
               <div className="mt-auto pt-8 text-xs text-white/50">
                 Pharmacy Eli Lilly · Licensed pharmacist oversight
               </div>
@@ -124,5 +216,38 @@ export default function Navbar({
         )}
       </AnimatePresence>
     </header>
+  );
+}
+
+function DrawerLink({
+  to,
+  label,
+  index,
+  onClick,
+}: {
+  to: string;
+  label: string;
+  index: number;
+  onClick: () => void;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: 24 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ delay: 0.08 + index * 0.04, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+    >
+      <NavLink
+        to={to}
+        onClick={onClick}
+        className={({ isActive }) =>
+          cn(
+            "block py-3 font-display text-2xl md:text-3xl border-b border-white/10 transition-colors",
+            isActive ? "text-brand-red" : "text-white hover:text-brand-red",
+          )
+        }
+      >
+        {label}
+      </NavLink>
+    </motion.div>
   );
 }

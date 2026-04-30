@@ -14,6 +14,7 @@ import {
   Save,
   Trash2,
   X,
+  Download,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
@@ -254,7 +255,11 @@ export default function AdminOrderDetail() {
                 </dl>
                 {o.prescriptionUrl ? (
                   <div className="mt-4">
-                    <PrescriptionPreview url={o.prescriptionUrl} />
+                    <PrescriptionPreview
+                      url={o.prescriptionUrl}
+                      fileName={o.prescriptionFileName}
+                      mime={o.prescriptionMime}
+                    />
                   </div>
                 ) : (
                   <div className="mt-3 text-xs text-ink-500">
@@ -313,6 +318,35 @@ export default function AdminOrderDetail() {
                     : "—"}
                 </Field>
               </dl>
+
+              {(o.medical.currentWeight ||
+                o.medical.targetWeight ||
+                o.medical.heightCmOrFt ||
+                o.medical.exerciseFrequency ||
+                o.medical.previousWeightLossAttempts ||
+                o.medical.dietaryRestrictions ||
+                o.medical.weightGoalNotes) && (
+                <div className="mt-6 rounded-2xl bg-rose-50/40 border border-rose-100 p-4">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-brand-redDeep mb-3">
+                    Weight management
+                  </div>
+                  <dl className="grid gap-3 sm:grid-cols-2 text-sm">
+                    <Field label="Current weight">{o.medical.currentWeight || "—"}</Field>
+                    <Field label="Target weight">{o.medical.targetWeight || "—"}</Field>
+                    <Field label="Height">{o.medical.heightCmOrFt || "—"}</Field>
+                    <Field label="Exercise frequency">{o.medical.exerciseFrequency || "—"}</Field>
+                    <Field label="Previous attempts" span>
+                      {o.medical.previousWeightLossAttempts || "—"}
+                    </Field>
+                    <Field label="Dietary restrictions" span>
+                      {o.medical.dietaryRestrictions || "—"}
+                    </Field>
+                    <Field label="Goals & notes" span>
+                      {o.medical.weightGoalNotes || "—"}
+                    </Field>
+                  </dl>
+                </div>
+              )}
             </Card>
           )}
 
@@ -500,16 +534,32 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-function PrescriptionPreview({ url }: { url: string }) {
-  const isImage = /\.(png|jpe?g|gif|webp|avif|bmp|svg)(\?|$)/i.test(url);
-  const isPdf = /\.pdf(\?|$)/i.test(url);
+function PrescriptionPreview({
+  url,
+  fileName,
+  mime,
+}: {
+  url: string;
+  fileName?: string;
+  mime?: string;
+}) {
+  // Prefer the stored MIME type (set when the customer uploaded). Fall back to
+  // matching the URL extension and finally the original filename extension.
+  const lookup = `${mime ?? ""} ${url} ${fileName ?? ""}`.toLowerCase();
+  const isImage =
+    (mime?.startsWith("image/") ?? false) ||
+    /\.(png|jpe?g|gif|webp|avif|bmp|svg)(\?|$|\s)/i.test(lookup);
+  const isPdf =
+    mime === "application/pdf" || /\.pdf(\?|$|\s)/i.test(lookup);
+
+  const display = fileName || url;
   return (
     <div className="rounded-2xl border border-ink-200 overflow-hidden bg-ink-50">
       {isImage ? (
         <a href={url} target="_blank" rel="noreferrer">
           <img
             src={url}
-            alt="Prescription"
+            alt={fileName || "Prescription"}
             className="w-full max-h-[420px] object-contain bg-white"
             loading="lazy"
           />
@@ -517,12 +567,16 @@ function PrescriptionPreview({ url }: { url: string }) {
       ) : isPdf ? (
         <iframe
           src={url}
-          title="Prescription PDF"
+          title={fileName || "Prescription PDF"}
           className="w-full h-[480px] bg-white"
         />
       ) : (
         <div className="p-6 text-center text-sm text-ink-600">
-          File preview unavailable for this format.
+          Preview not available for this file type.{" "}
+          <a href={url} target="_blank" rel="noreferrer" className="underline text-brand-redDeep">
+            Open in new tab
+          </a>
+          .
         </div>
       )}
       <div className="flex items-center justify-between gap-2 px-4 py-2 bg-white border-t border-ink-100">
@@ -531,10 +585,22 @@ function PrescriptionPreview({ url }: { url: string }) {
           target="_blank"
           rel="noreferrer"
           className="text-xs text-ink-700 hover:underline truncate"
+          title={url}
         >
-          {url}
+          {display}
         </a>
-        <CopyButton value={url} label="Copy URL" />
+        <div className="flex items-center gap-2">
+          <a
+            href={url}
+            download={fileName || true}
+            className="btn-ghost text-xs px-2 py-1"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Download size={12} /> Download
+          </a>
+          <CopyButton value={url} label="Copy URL" />
+        </div>
       </div>
     </div>
   );

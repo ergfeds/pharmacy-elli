@@ -13,6 +13,16 @@ import { useNavDrawer } from "@/stores/navDrawer";
 // scrolling to an anchor or navigating away. The CMS-default "Shop
 // medications" CTA uses `#medications`, so we treat it as a drawer trigger.
 const DRAWER_HREFS = new Set(["#medications", "#shop", "#menu", "#nav", "#drawer"]);
+// Fallback: open the drawer when the CTA label clearly means "browse the
+// catalogue", regardless of what href the admin saved in the CMS.
+const DRAWER_LABEL_RE = /\b(shop|browse|medication|medicine|catalog|menu|drugs?)\b/i;
+
+function isDrawerCta(c: { href?: string; label?: string }): boolean {
+  const href = (c.href ?? "").trim();
+  if (!href) return true;          // empty href → safer to open the drawer
+  if (DRAWER_HREFS.has(href)) return true;
+  return DRAWER_LABEL_RE.test(c.label ?? "");
+}
 
 export default function HomePage() {
   const products = useQuery(api.products.list, { activeOnly: true });
@@ -163,7 +173,7 @@ export default function HomePage() {
                   );
 
                 // Open the navbar drawer (live product menu) for "shop" CTAs.
-                if (DRAWER_HREFS.has(c.href)) {
+                if (isDrawerCta(c)) {
                   return (
                     <button
                       key={i}
@@ -174,6 +184,15 @@ export default function HomePage() {
                     >
                       {content}
                     </button>
+                  );
+                }
+                // Anchor links (#foo) → use plain <a> so the browser scrolls
+                // to that section. Use react-router <Link> for real routes.
+                if (c.href.startsWith("#")) {
+                  return (
+                    <a key={i} href={c.href} className={styleClasses} style={inlineStyle}>
+                      {content}
+                    </a>
                   );
                 }
                 return (

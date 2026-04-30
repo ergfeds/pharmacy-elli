@@ -10,6 +10,7 @@ export default function AdminSettings() {
   const payment = useQuery(api.settings.get, { key: "payment_instructions" });
   const scripts = useQuery(api.settings.get, { key: "site_scripts" });
   const notif = useQuery(api.settings.get, { key: "admin_notification" });
+  const provider = useQuery(api.settings.get, { key: "email_provider" });
   const adminStatus = useQuery(api.admin.status, {});
   const set = useMutation(api.settings.set);
   const setAdminPassword = useMutation(api.admin.setPassword);
@@ -30,6 +31,12 @@ export default function AdminSettings() {
   const [savingNotif, setSavingNotif] = useState(false);
   const [testingSmtp, setTestingSmtp] = useState(false);
   const [testRecipient, setTestRecipient] = useState("");
+  const [providerForm, setProviderForm] = useState({
+    kind: "resend" as "resend" | "smtp",
+    resendApiKey: "",
+    from: "",
+  });
+  const [savingProvider, setSavingProvider] = useState(false);
 
   const [pwForm, setPwForm] = useState({ current: "", next: "", confirm: "" });
   const [pwBusy, setPwBusy] = useState(false);
@@ -80,6 +87,35 @@ export default function AdminSettings() {
       });
     }
   }, [notif]);
+  useEffect(() => {
+    if (provider) {
+      const p = provider as any;
+      setProviderForm({
+        kind: p.kind === "smtp" ? "smtp" : "resend",
+        resendApiKey: p.resendApiKey ?? "",
+        from: p.from ?? "",
+      });
+    }
+  }, [provider]);
+
+  async function saveProvider() {
+    setSavingProvider(true);
+    try {
+      await set({
+        key: "email_provider",
+        value: {
+          kind: providerForm.kind,
+          resendApiKey: providerForm.resendApiKey.trim() || undefined,
+          from: providerForm.from.trim() || undefined,
+        },
+      });
+      toast.success("Email provider saved.");
+    } catch (err: any) {
+      toast.error(err?.message ?? "Could not save provider.");
+    } finally {
+      setSavingProvider(false);
+    }
+  }
 
   async function runSmtpTest() {
     // The action reads SMTP and admin email live from the DB, so the latest
@@ -351,29 +387,94 @@ export default function AdminSettings() {
         </div>
 
         <div className="card p-6 md:col-span-2">
-          <h3>SMTP (email notifications)</h3>
-          <p className="text-sm text-ink-500 mt-1">
-            Outbound email server used for new-order notifications and tests.
-            Port <strong>465</strong> uses implicit TLS; any other port (e.g.{" "}
-            <strong>587</strong>) uses STARTTLS.
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-2">
+              <Send size={16} className="text-brand-redDeep" />
+              <h3 className="!mb-0">Email provider</h3>
+            </div>
+            <button
+              type="button"
+              onClick={saveProvider}
+              disabled={savingProvider}
+              className="btn-primary disabled:opacity-60"
+            >
+              <Save size={14} /> {savingProvider ? "Saving…" : "Save provider"}
+            </button>
+          </div>
+          <p className="text-sm text-ink-500 mt-2">
+            Choose how outgoing email is delivered. <strong>Resend is strongly
+            recommended</strong> — Convex's serverless runtime cannot open raw
+            SMTP TCP sockets (you'll see <code>getaddrinfo EBUSY</code>{" "}
+            errors), but Resend uses HTTPS and works everywhere.
           </p>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <Field label="Host"><input className="input" placeholder="smtp.gmail.com" value={smtpForm.host} onChange={(e) => setSmtpForm((s) => ({ ...s, host: e.target.value }))} /></Field>
-            <Field label="Port"><input type="number" className="input" placeholder="587" value={smtpForm.port} onChange={(e) => setSmtpForm((s) => ({ ...s, port: +e.target.value }))} /></Field>
-            <Field label="User"><input className="input" placeholder="you@gmail.com" value={smtpForm.user} onChange={(e) => setSmtpForm((s) => ({ ...s, user: e.target.value }))} /></Field>
-            <Field label="Password"><input type="password" className="input" placeholder="App password (Gmail) or SMTP key" value={smtpForm.pass} onChange={(e) => setSmtpForm((s) => ({ ...s, pass: e.target.value }))} /></Field>
-            <Field label="From"><input className="input" value={smtpForm.from} onChange={(e) => setSmtpForm((s) => ({ ...s, from: e.target.value }))} placeholder='"Pharmacy Eli Lilly" <no-reply@your-domain.com>' /></Field>
+            <Field label="Provider">
+              <select
+                className="input"
+                value={providerForm.kind}
+                onChange={(e) =>
+                  setProviderForm((s) => ({ ...s, kind: e.target.value as any }))
+                }
+              >
+                <option value="resend">Resend (HTTPS API · recommended)</option>
+                <option value="smtp">SMTP (raw — won't work on Convex)</option>
+              </select>
+            </Field>
+            <Field label='From address (e.g. "Pharmacy" &lt;hi@your-domain.com&gt;)'>
+              <input
+                className="input"
+                placeholder='"Pharmacy Eli Lilly" <orders@your-domain.com>'
+                value={providerForm.from}
+                onChange={(e) => setProviderForm((s) => ({ ...s, from: e.target.value }))}
+              />
+            </Field>
+            {providerForm.kind === "resend" && (
+              <Field label="Resend API key">
+                <input
+                  type="password"
+                  className="input"
+                  placeholder="re_xxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                  value={providerForm.resendApiKey}
+                  onChange={(e) =>
+                    setProviderForm((s) => ({ ...s, resendApiKey: e.target.value }))
+                  }
+                />
+              </Field>
+            )}
+          </div>
+
+          <div className="mt-4 rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900">
+            <strong>Quick setup with Resend (free 3 000 emails/month):</strong>
+            <ol className="mt-2 list-decimal pl-5 space-y-1">
+              <li>
+                Sign up at{" "}
+                <a className="underline" href="https://resend.com" target="_blank" rel="noreferrer">
+                  resend.com
+                </a>
+                .
+              </li>
+              <li>
+                Add &amp; verify your domain (or use the sandbox{" "}
+                <code>onboarding@resend.dev</code> for tests).
+              </li>
+              <li>Create an API key and paste it above.</li>
+              <li>
+                Set your <strong>From address</strong> to something like
+                <br />
+                <code>"Pharmacy" &lt;orders@your-domain.com&gt;</code>.
+              </li>
+              <li>Click <strong>Save provider</strong>, then send a test below.</li>
+            </ol>
           </div>
 
           <div className="mt-6 rounded-2xl border border-ink-100 bg-ink-50/40 p-4">
             <div className="flex items-center gap-2">
               <Send size={14} className="text-brand-redDeep" />
-              <h4 className="text-sm font-semibold text-ink-900 m-0">Test SMTP delivery</h4>
+              <h4 className="text-sm font-semibold text-ink-900 m-0">Test delivery</h4>
             </div>
             <p className="text-xs text-ink-500 mt-1">
-              Sends a test email using the saved SMTP settings. <strong>Click "Save all" first</strong>{" "}
-              if you've changed anything above. Leave the address blank to send to the
-              admin notification recipient.
+              Sends through the provider you saved above. Leave the address blank
+              to use the admin notification recipient.
             </p>
             <div className="mt-3 flex flex-col sm:flex-row gap-3">
               <input
@@ -392,15 +493,29 @@ export default function AdminSettings() {
                 <Send size={14} /> {testingSmtp ? "Sending…" : "Send test email"}
               </button>
             </div>
-            <p className="mt-3 text-[11px] text-ink-500">
-              Common providers — Gmail: <code>smtp.gmail.com:587</code> with an{" "}
-              <a className="underline" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">
-                App Password
-              </a>
-              . SendGrid: <code>smtp.sendgrid.net:587</code>, user <code>apikey</code>,
-              pass = your API key. Mailgun: <code>smtp.mailgun.org:587</code>.
-            </p>
           </div>
+        </div>
+
+        <div className="card p-6 md:col-span-2">
+          <h3>SMTP (advanced — only for self-hosted Convex)</h3>
+          <p className="text-sm text-ink-500 mt-1">
+            Used only when <strong>Provider = SMTP</strong> above. Port{" "}
+            <strong>465</strong> uses implicit TLS; any other port (e.g.{" "}
+            <strong>587</strong>) uses STARTTLS.
+          </p>
+          <p className="mt-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+            ⚠️ SMTP fails on the Convex managed cloud (raw TCP is blocked, e.g.{" "}
+            <code>getaddrinfo EBUSY smtp.gmail.com:587</code>). Use the
+            Resend provider above instead.
+          </p>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <Field label="Host"><input className="input" placeholder="smtp.gmail.com" value={smtpForm.host} onChange={(e) => setSmtpForm((s) => ({ ...s, host: e.target.value }))} /></Field>
+            <Field label="Port"><input type="number" className="input" placeholder="587" value={smtpForm.port} onChange={(e) => setSmtpForm((s) => ({ ...s, port: +e.target.value }))} /></Field>
+            <Field label="User"><input className="input" placeholder="you@gmail.com" value={smtpForm.user} onChange={(e) => setSmtpForm((s) => ({ ...s, user: e.target.value }))} /></Field>
+            <Field label="Password"><input type="password" className="input" placeholder="App password (Gmail) or SMTP key" value={smtpForm.pass} onChange={(e) => setSmtpForm((s) => ({ ...s, pass: e.target.value }))} /></Field>
+            <Field label="From"><input className="input" value={smtpForm.from} onChange={(e) => setSmtpForm((s) => ({ ...s, from: e.target.value }))} placeholder='"Pharmacy Eli Lilly" <no-reply@your-domain.com>' /></Field>
+          </div>
+
         </div>
       </div>
     </div>

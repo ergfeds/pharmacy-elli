@@ -1,8 +1,110 @@
 "use node";
-import { internalAction } from "./_generated/server";
+import { action, internalAction } from "./_generated/server";
 import { v } from "convex/values";
 import { api } from "./_generated/api";
 import nodemailer from "nodemailer";
+
+/**
+ * Build a configured nodemailer transport from the SMTP settings row.
+ * Returns null if SMTP isn't fully configured.
+ */
+async function buildTransport(ctx: any) {
+  const smtp = (await ctx.runQuery(api.settings.get, { key: "smtp" })) as
+    | { host?: string; port?: number; user?: string; pass?: string; from?: string }
+    | null;
+  if (!smtp?.host || !smtp?.from) return { transporter: null, smtp };
+  const port = Number(smtp.port ?? 587);
+  const transporter = nodemailer.createTransport({
+    host: smtp.host,
+    port,
+    secure: port === 465,
+    auth: smtp.user ? { user: smtp.user, pass: smtp.pass ?? "" } : undefined,
+  });
+  return { transporter, smtp };
+}
+
+/**
+ * Public action invoked by the admin "Send test email" button. Verifies SMTP
+ * credentials and notification recipient by attempting to deliver a small
+ * test message to the configured admin notification address (or to a custom
+ * address provided by the caller).
+ *
+ * Returns a structured result so the UI can show a meaningful success or
+ * error toast. We deliberately do NOT throw on SMTP errors — the message is
+ * surfaced as `{ ok: false, error }` instead so the admin always sees the
+ * underlying problem.
+ */
+export const sendTestEmail = action({
+  args: {
+    /** Optional override; defaults to the saved admin notification email. */
+    to: v.optional(v.string()),
+  },
+  handler: async (ctx, { to }): Promise<{ ok: boolean; message: string }> => {
+    const { transporter, smtp } = await buildTransport(ctx);
+    if (!transporter) {
+      return {
+        ok: false,
+        message:
+          "SMTP isn't fully configured. Fill in host, port, user, password, and 'from' in the SMTP card.",
+      };
+    }
+
+    const notif = (await ctx.runQuery(api.settings.get, {
+      key: "admin_notification",
+    })) as { email?: string } | null;
+
+    const recipient = (to ?? notif?.email ?? "").trim();
+    if (!recipient) {
+      return {
+        ok: false,
+        message:
+          "No recipient. Save your admin notification email first, or pass an address.",
+      };
+    }
+
+    const site = (await ctx.runQuery(api.settings.get, { key: "site" })) as
+      | { name?: string }
+      | null;
+    const siteName = site?.name ?? "Pharmacy Eli Lilly";
+
+    try {
+      // Verify the SMTP server first — gives a fast, descriptive failure if
+      // host/port/credentials are wrong.
+      await transporter.verify();
+
+      const info = await transporter.sendMail({
+        from: smtp!.from,
+        to: recipient,
+        subject: `[${siteName}] SMTP test email`,
+        text: `This is a test email from ${siteName}.\n\nIf you're reading this, your SMTP credentials are working and order notifications will be delivered to ${recipient}.`,
+        html: `
+          <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:auto">
+            <h2 style="color:#4A1620;margin:0 0 6px">SMTP test successful 🎉</h2>
+            <p style="color:#475569;margin:0 0 16px">${siteName}</p>
+            <p style="font-size:14px;line-height:1.55">
+              This is a test email confirming your SMTP credentials are working.
+              New-order notifications will be delivered to
+              <strong>${recipient}</strong>.
+            </p>
+            <p style="font-size:12px;color:#94a3b8;margin-top:24px">
+              Sent from the admin panel · ${new Date().toUTCString()}
+            </p>
+          </div>
+        `,
+      });
+      return {
+        ok: true,
+        message: `Test email sent to ${recipient} (id: ${info.messageId}).`,
+      };
+    } catch (err: any) {
+      console.error("[sendTestEmail] failed:", err);
+      return {
+        ok: false,
+        message: err?.message ?? "Failed to send test email.",
+      };
+    }
+  },
+});
 
 /**
  * Sends an email to the admin every time a new order is placed.

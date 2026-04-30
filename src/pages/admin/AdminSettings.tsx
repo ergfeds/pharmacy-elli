@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { KeyRound, Save, MessageCircle, Code2, Bell, Send } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
@@ -13,6 +13,7 @@ export default function AdminSettings() {
   const adminStatus = useQuery(api.admin.status, {});
   const set = useMutation(api.settings.set);
   const setAdminPassword = useMutation(api.admin.setPassword);
+  const sendTestEmail = useAction(api.email.sendTestEmail);
 
   const [siteName, setSiteName] = useState("Pharmacy Eli Lilly");
   const [supportPhone, setSupportPhone] = useState("");
@@ -27,6 +28,8 @@ export default function AdminSettings() {
     ccEmails: "" as string, // comma-separated in the UI
   });
   const [savingNotif, setSavingNotif] = useState(false);
+  const [testingSmtp, setTestingSmtp] = useState(false);
+  const [testRecipient, setTestRecipient] = useState("");
 
   const [pwForm, setPwForm] = useState({ current: "", next: "", confirm: "" });
   const [pwBusy, setPwBusy] = useState(false);
@@ -77,6 +80,23 @@ export default function AdminSettings() {
       });
     }
   }, [notif]);
+
+  async function runSmtpTest() {
+    // The action reads SMTP and admin email live from the DB, so the latest
+    // saved values are what get tested. Remind the admin to save first.
+    setTestingSmtp(true);
+    try {
+      const res = await sendTestEmail({
+        to: testRecipient.trim() ? testRecipient.trim() : undefined,
+      });
+      if (res.ok) toast.success(res.message);
+      else toast.error(res.message);
+    } catch (err: any) {
+      toast.error(err?.message ?? "Test failed.");
+    } finally {
+      setTestingSmtp(false);
+    }
+  }
 
   async function saveNotif() {
     if (notifForm.enabled && !notifForm.email.trim()) {
@@ -254,8 +274,8 @@ export default function AdminSettings() {
             </label>
             <div className="flex items-center gap-2 text-xs text-ink-500">
               <Send size={12} />
-              Emails are sent automatically — no test button needed. Place a
-              dummy order to verify delivery.
+              Use the <strong>"Send test email"</strong> button in the SMTP
+              card below to verify delivery.
             </div>
           </div>
           {(!smtp?.host || !smtp?.from) && (
@@ -332,12 +352,54 @@ export default function AdminSettings() {
 
         <div className="card p-6 md:col-span-2">
           <h3>SMTP (email notifications)</h3>
+          <p className="text-sm text-ink-500 mt-1">
+            Outbound email server used for new-order notifications and tests.
+            Port <strong>465</strong> uses implicit TLS; any other port (e.g.{" "}
+            <strong>587</strong>) uses STARTTLS.
+          </p>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <Field label="Host"><input className="input" value={smtpForm.host} onChange={(e) => setSmtpForm((s) => ({ ...s, host: e.target.value }))} /></Field>
-            <Field label="Port"><input type="number" className="input" value={smtpForm.port} onChange={(e) => setSmtpForm((s) => ({ ...s, port: +e.target.value }))} /></Field>
-            <Field label="User"><input className="input" value={smtpForm.user} onChange={(e) => setSmtpForm((s) => ({ ...s, user: e.target.value }))} /></Field>
-            <Field label="Password"><input type="password" className="input" value={smtpForm.pass} onChange={(e) => setSmtpForm((s) => ({ ...s, pass: e.target.value }))} /></Field>
-            <Field label="From"><input className="input" value={smtpForm.from} onChange={(e) => setSmtpForm((s) => ({ ...s, from: e.target.value }))} placeholder="no-reply@pharmacy.example" /></Field>
+            <Field label="Host"><input className="input" placeholder="smtp.gmail.com" value={smtpForm.host} onChange={(e) => setSmtpForm((s) => ({ ...s, host: e.target.value }))} /></Field>
+            <Field label="Port"><input type="number" className="input" placeholder="587" value={smtpForm.port} onChange={(e) => setSmtpForm((s) => ({ ...s, port: +e.target.value }))} /></Field>
+            <Field label="User"><input className="input" placeholder="you@gmail.com" value={smtpForm.user} onChange={(e) => setSmtpForm((s) => ({ ...s, user: e.target.value }))} /></Field>
+            <Field label="Password"><input type="password" className="input" placeholder="App password (Gmail) or SMTP key" value={smtpForm.pass} onChange={(e) => setSmtpForm((s) => ({ ...s, pass: e.target.value }))} /></Field>
+            <Field label="From"><input className="input" value={smtpForm.from} onChange={(e) => setSmtpForm((s) => ({ ...s, from: e.target.value }))} placeholder='"Pharmacy Eli Lilly" <no-reply@your-domain.com>' /></Field>
+          </div>
+
+          <div className="mt-6 rounded-2xl border border-ink-100 bg-ink-50/40 p-4">
+            <div className="flex items-center gap-2">
+              <Send size={14} className="text-brand-redDeep" />
+              <h4 className="text-sm font-semibold text-ink-900 m-0">Test SMTP delivery</h4>
+            </div>
+            <p className="text-xs text-ink-500 mt-1">
+              Sends a test email using the saved SMTP settings. <strong>Click "Save all" first</strong>{" "}
+              if you've changed anything above. Leave the address blank to send to the
+              admin notification recipient.
+            </p>
+            <div className="mt-3 flex flex-col sm:flex-row gap-3">
+              <input
+                type="email"
+                className="input flex-1"
+                placeholder={notifForm.email || "you@example.com"}
+                value={testRecipient}
+                onChange={(e) => setTestRecipient(e.target.value)}
+              />
+              <button
+                type="button"
+                onClick={runSmtpTest}
+                disabled={testingSmtp}
+                className="btn-primary disabled:opacity-60 whitespace-nowrap"
+              >
+                <Send size={14} /> {testingSmtp ? "Sending…" : "Send test email"}
+              </button>
+            </div>
+            <p className="mt-3 text-[11px] text-ink-500">
+              Common providers — Gmail: <code>smtp.gmail.com:587</code> with an{" "}
+              <a className="underline" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">
+                App Password
+              </a>
+              . SendGrid: <code>smtp.sendgrid.net:587</code>, user <code>apikey</code>,
+              pass = your API key. Mailgun: <code>smtp.mailgun.org:587</code>.
+            </p>
           </div>
         </div>
       </div>

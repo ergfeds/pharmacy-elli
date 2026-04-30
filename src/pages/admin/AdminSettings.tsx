@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { KeyRound, Save, MessageCircle, Code2 } from "lucide-react";
+import { KeyRound, Save, MessageCircle, Code2, Bell, Send } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
 
@@ -9,6 +9,7 @@ export default function AdminSettings() {
   const smtp = useQuery(api.settings.get, { key: "smtp" });
   const payment = useQuery(api.settings.get, { key: "payment_instructions" });
   const scripts = useQuery(api.settings.get, { key: "site_scripts" });
+  const notif = useQuery(api.settings.get, { key: "admin_notification" });
   const adminStatus = useQuery(api.admin.status, {});
   const set = useMutation(api.settings.set);
   const setAdminPassword = useMutation(api.admin.setPassword);
@@ -20,6 +21,12 @@ export default function AdminSettings() {
   const [headHtml, setHeadHtml] = useState("");
   const [bodyHtml, setBodyHtml] = useState("");
   const [savingScripts, setSavingScripts] = useState(false);
+  const [notifForm, setNotifForm] = useState({
+    enabled: true,
+    email: "",
+    ccEmails: "" as string, // comma-separated in the UI
+  });
+  const [savingNotif, setSavingNotif] = useState(false);
 
   const [pwForm, setPwForm] = useState({ current: "", next: "", confirm: "" });
   const [pwBusy, setPwBusy] = useState(false);
@@ -60,6 +67,42 @@ export default function AdminSettings() {
       setBodyHtml((scripts as any).bodyHtml ?? "");
     }
   }, [scripts]);
+  useEffect(() => {
+    if (notif) {
+      const n = notif as any;
+      setNotifForm({
+        enabled: n.enabled ?? true,
+        email: n.email ?? "",
+        ccEmails: Array.isArray(n.ccEmails) ? n.ccEmails.join(", ") : "",
+      });
+    }
+  }, [notif]);
+
+  async function saveNotif() {
+    if (notifForm.enabled && !notifForm.email.trim()) {
+      toast.error("Enter the admin email or turn notifications off.");
+      return;
+    }
+    setSavingNotif(true);
+    try {
+      await set({
+        key: "admin_notification",
+        value: {
+          enabled: !!notifForm.enabled,
+          email: notifForm.email.trim(),
+          ccEmails: notifForm.ccEmails
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+        },
+      });
+      toast.success("Order-notification settings saved.");
+    } catch (err: any) {
+      toast.error(err?.message ?? "Could not save notification settings.");
+    } finally {
+      setSavingNotif(false);
+    }
+  }
 
   async function saveScripts() {
     setSavingScripts(true);
@@ -162,6 +205,68 @@ export default function AdminSettings() {
             </button>
           </div>
         </form>
+
+        <div className="card p-6 md:col-span-2">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-2">
+              <Bell size={16} className="text-brand-redDeep" />
+              <h3 className="!mb-0">Order email notifications</h3>
+            </div>
+            <button
+              type="button"
+              onClick={saveNotif}
+              disabled={savingNotif}
+              className="btn-primary disabled:opacity-60"
+            >
+              <Save size={14} /> {savingNotif ? "Saving…" : "Save"}
+            </button>
+          </div>
+          <p className="text-sm text-ink-500 mt-2">
+            Get an email every time a customer places an order. Uses the SMTP
+            settings configured below — make sure those are filled in too.
+          </p>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <Field label="Recipient email">
+              <input
+                type="email"
+                className="input"
+                placeholder="orders@your-domain.com"
+                value={notifForm.email}
+                onChange={(e) => setNotifForm((s) => ({ ...s, email: e.target.value }))}
+              />
+            </Field>
+            <Field label="CC (optional, comma-separated)">
+              <input
+                className="input"
+                placeholder="ops@your-domain.com, pharmacist@your-domain.com"
+                value={notifForm.ccEmails}
+                onChange={(e) => setNotifForm((s) => ({ ...s, ccEmails: e.target.value }))}
+              />
+            </Field>
+            <label className="flex items-center gap-2 text-sm text-ink-700 select-none">
+              <input
+                type="checkbox"
+                className="size-4"
+                checked={notifForm.enabled}
+                onChange={(e) => setNotifForm((s) => ({ ...s, enabled: e.target.checked }))}
+              />
+              Enable new-order email notifications
+            </label>
+            <div className="flex items-center gap-2 text-xs text-ink-500">
+              <Send size={12} />
+              Emails are sent automatically — no test button needed. Place a
+              dummy order to verify delivery.
+            </div>
+          </div>
+          {(!smtp?.host || !smtp?.from) && (
+            <p className="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+              SMTP isn't fully configured yet — fill in <strong>host</strong>,{" "}
+              <strong>port</strong>, <strong>user</strong>, <strong>password</strong>,
+              and <strong>from</strong> in the SMTP card below before notifications
+              can be delivered.
+            </p>
+          )}
+        </div>
 
         <div className="card p-6 md:col-span-2">
           <div className="flex items-center justify-between flex-wrap gap-3">

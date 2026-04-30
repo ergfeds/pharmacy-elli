@@ -1,5 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 
 const OrderStatus = v.union(
   v.literal("pending"),
@@ -122,6 +123,14 @@ export const create = mutation({
       createdAt: now,
       updatedAt: now,
     });
+
+    // Fire-and-forget: notify the admin via email. Runs in a Node action so
+    // nodemailer / SMTP can be used. Errors are swallowed inside the action
+    // so a misconfigured SMTP server can never block checkout.
+    await ctx.scheduler.runAfter(0, internal.email.sendNewOrderEmail, {
+      orderId: id,
+    });
+
     return { id, orderNumber };
   },
 });
